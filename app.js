@@ -60,10 +60,19 @@ window.addEventListener('beforeunload', (e) => {
   if (state.busy) e.preventDefault();
 });
 
+// 処理中に画面が隠れた（他のアプリに切り替えた・画面が消えた）か。iPhone ではこれで読み込みが止まることがある
+let hiddenWhileBusy = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state.busy) hiddenWhileBusy = true;
+});
+
 function friendly(e) {
   if (e instanceof MovieError) return e.message;
   console.error(e);
-  return `うまく処理できませんでした（${e && e.message ? e.message : e}）`;
+  const detail = e && e.message ? (e.name && e.name !== 'Error' ? `${e.name}: ${e.message}` : e.message) : String(e);
+  const hint = hiddenWhileBusy ? '処理中に画面が切り替わったようです。画面を開いたままもう一度お試しください。' : '';
+  hiddenWhileBusy = false;
+  return `うまく処理できませんでした（${detail}）${hint}`;
 }
 
 // ---- 1. 動画を選ぶ ----
@@ -77,6 +86,7 @@ async function startWith(file) {
   if (!supported()) return toast('このブラウザでは使えません。');
   resetAll();
   state.busy = true;
+  hiddenWhileBusy = false;
   show('busy');
   setBusy('読み込み中', 0, `${file.name}（${fmtSize(file.size)}）`);
   await keepAwake(true);
@@ -253,6 +263,7 @@ $('preview').addEventListener('close', () => {
 $('render').onclick = async () => {
   if (state.busy) return;
   state.busy = true;
+  hiddenWhileBusy = false;
   clearOutput();
   show('busy');
   const n = state.keep.size;
