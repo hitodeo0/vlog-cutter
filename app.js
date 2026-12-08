@@ -9,7 +9,7 @@ const state = {
   file: null,
   movie: null,
   segments: null,
-  thumbs: [], // 場面ごとの小さい画像（ImageBitmap）
+  thumbs: [], // 場面ごとの小さい画像（ImageData）
   sourceUrl: null,
   keep: new Set(),
   output: null, // { blob, url, name, duration, kept }
@@ -156,12 +156,12 @@ function renderList() {
         ${s.guessed ? '<div class="guess">区切りが見つからず2秒で区切りました</div>' : ''}
       </div>
       <input type="checkbox" aria-label="#${s.index + 1} を残す">`;
-    const bmp = state.thumbs[s.index];
-    if (bmp) {
+    const img = state.thumbs[s.index];
+    if (img) {
       const c = li.querySelector('canvas');
-      c.width = bmp.width;
-      c.height = bmp.height;
-      c.getContext('2d').drawImage(bmp, 0, 0);
+      c.width = img.width;
+      c.height = img.height;
+      c.getContext('2d').putImageData(img, 0, 0);
     }
     ol.append(li);
   }
@@ -326,7 +326,6 @@ function clearOutput() {
 }
 function resetAll() {
   clearOutput();
-  state.thumbs.forEach((b) => b && b.close());
   if (state.sourceUrl) URL.revokeObjectURL(state.sourceUrl);
   pv.pause();
   pv.removeAttribute('src');
