@@ -1,4 +1,4 @@
-// 2秒vlog カッター（ブラウザ版）の画面。動画はこの端末の中だけで処理する。
+// 2秒vlogカッター（ブラウザ版）の画面。動画はこの端末の中だけで処理する。
 import { openMovie, MovieError } from './lib/mp4.js';
 import { supported, analyze, render, describeError } from './lib/engine.js';
 
@@ -63,7 +63,7 @@ window.addEventListener('beforeunload', (e) => {
   if (state.busy) e.preventDefault();
 });
 
-// 処理中に画面が隠れた（他のアプリに切り替えた・画面が消えた）か。iPhone ではこれで読み込みが止まることがある
+// 処理中に画面が隠れた（他のアプリに切り替えた・画面が消えた）か。iPhoneではこれで読み込みが止まることがある
 let hiddenWhileBusy = false;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state.busy) hiddenWhileBusy = true;
@@ -78,7 +78,7 @@ function friendly(e) {
 
 /**
  * 時間のかかる処理（読み込み・出力）を、処理中の画面で動かす。
- * 二重に動かさない・画面を消さない・かかった時間を記録する・失敗したら onError のあとに知らせる、をまとめて行う。
+ * 二重に動かさない・画面を消さない・かかった時間を記録する・失敗したらonErrorのあとに知らせる、をまとめて行う。
  */
 async function runBusy(name, task, onError) {
   if (state.busy) return;
@@ -163,7 +163,7 @@ function renderList() {
     li.dataset.index = s.index;
     li.tabIndex = 0;
     li.innerHTML = `
-      <button type="button" class="thumb" aria-label="#${s.index + 1} を再生">
+      <button type="button" class="thumb" aria-label="#${s.index + 1}を再生">
         <canvas aria-hidden="true"></canvas>
         <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
       </button>
@@ -172,7 +172,7 @@ function renderList() {
         <div class="time">${fmtTime(s.start)}〜${fmtTime(s.end)}（${(s.end - s.start).toFixed(1)}秒）</div>
         ${s.guessed ? '<div class="guess">区切りが見つからず2秒で区切りました</div>' : ''}
       </div>
-      <input type="checkbox" aria-label="#${s.index + 1} を残す">`;
+      <input type="checkbox" aria-label="#${s.index + 1}を残す">`;
     const img = state.thumbs[s.index];
     if (img) {
       const c = li.querySelector('canvas');
@@ -185,7 +185,7 @@ function renderList() {
   syncChecks();
 }
 
-/** state.keep を画面（チェック・薄く表示・合計）に反映する */
+/** state.keepを画面（チェック・薄く表示・合計）に反映する */
 function syncChecks() {
   const { segments, keep } = state;
   for (const li of $('scenes').children) {
@@ -195,7 +195,7 @@ function syncChecks() {
   }
   const kept = segments.filter((s) => keep.has(s.index));
   const sec = kept.reduce((t, s) => t + (s.end - s.start), 0);
-  $('summary').innerHTML = `残す <b>${kept.length}</b> / ${segments.length} 場面・${fmtLen(sec)}`;
+  $('summary').innerHTML = `残す <b>${kept.length}</b> / ${segments.length}場面・${fmtLen(sec)}`;
   $('render').disabled = kept.length === 0;
 }
 function setKeep(index, on) {
@@ -244,7 +244,7 @@ function openPreview(index) {
   else pv.addEventListener('loadedmetadata', go, { once: true });
   $('preview').showModal();
 }
-// 場面の終わりで止める。コマごとに知らせてくれるブラウザではそれで、ほかは timeupdate で見張る
+// 場面の終わりで止める。コマごとに知らせてくれるブラウザではそれで、ほかはtimeupdateで見張る
 function stopAtEnd() {
   pv.pause();
   pv.currentTime = pvEnd - frameSec() / 2;
@@ -278,7 +278,7 @@ $('preview').addEventListener('close', () => {
 $('render').onclick = () => {
   if (state.busy) return;
   clearOutput();
-  const sub = `${state.keep.size} 場面をつないでいます`;
+  const sub = `${state.keep.size}場面をつないでいます`;
   const progress = (p) => setBusy('動画を作っています', p, sub);
   runBusy(
     'render',
@@ -303,11 +303,11 @@ function canShareFile(file) {
 
 function showDone() {
   const o = state.output;
-  $('done-sub').textContent = `${o.kept} / ${state.segments.length} 場面・${fmtLen(o.duration)}・${fmtSize(o.blob.size)}`;
+  $('done-sub').textContent = `${o.kept} / ${state.segments.length}場面・${fmtLen(o.duration)}・${fmtSize(o.blob.size)}`;
   $('done-video').src = o.url;
   $('download').href = o.url;
   $('download').setAttribute('download', o.name);
-  // 「写真に保存」は共有シートから。共有できない（PC など）ときはダウンロードを主ボタンにする
+  // 「写真に保存」は共有シートから。共有できない（PCなど）ときはダウンロードを主ボタンにする
   const shareFile = new File([o.blob], o.name, { type: 'video/mp4' });
   const canShare = canShareFile(shareFile);
   $('share').hidden = !canShare;
