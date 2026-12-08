@@ -1,6 +1,6 @@
 // 2秒vlog カッター（ブラウザ版）の画面。動画はこの端末の中だけで処理する。
 import { openMovie, MovieError } from './lib/mp4.js';
-import { supported, analyze, render } from './lib/engine.js';
+import { supported, analyze, render, describeError } from './lib/engine.js';
 
 const $ = (id) => document.getElementById(id);
 const views = ['pick', 'busy', 'list', 'done'];
@@ -16,7 +16,8 @@ const state = {
   busy: false,
 };
 
-// ---- 小さな道具 ----
+// ================================================================ 小さな道具
+
 function show(name) {
   for (const v of views) $(`view-${v}`).hidden = v !== name;
   window.scrollTo(0, 0);
@@ -45,6 +46,8 @@ function setBusy(title, ratio, sub = '') {
   $('busy-sub').textContent = sub;
 }
 
+// ================================================================ 時間のかかる処理
+
 // 処理中に画面が消えないようにする（使えるブラウザだけ）
 let wakeLock = null;
 async function keepAwake(on) {
@@ -69,13 +72,35 @@ document.addEventListener('visibilitychange', () => {
 function friendly(e) {
   if (e instanceof MovieError) return e.message;
   console.error(e);
-  const detail = e && e.message ? (e.name && e.name !== 'Error' ? `${e.name}: ${e.message}` : e.message) : String(e);
   const hint = hiddenWhileBusy ? '処理中に画面が切り替わったようです。画面を開いたままもう一度お試しください。' : '';
-  hiddenWhileBusy = false;
-  return `うまく処理できませんでした（${detail}）${hint}`;
+  return `うまく処理できませんでした（${describeError(e)}）${hint}`;
 }
 
-// ---- 1. 動画を選ぶ ----
+/**
+ * 時間のかかる処理（読み込み・出力）を、処理中の画面で動かす。
+ * 二重に動かさない・画面を消さない・かかった時間を記録する・失敗したら onError のあとに知らせる、をまとめて行う。
+ */
+async function runBusy(name, task, onError) {
+  if (state.busy) return;
+  state.busy = true;
+  hiddenWhileBusy = false;
+  show('busy');
+  await keepAwake(true);
+  const t0 = performance.now();
+  try {
+    await task();
+    console.log(`${name}: ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+  } catch (e) {
+    onError();
+    toast(friendly(e));
+  } finally {
+    state.busy = false;
+    keepAwake(false);
+  }
+}
+
+// ================================================================ 1. 動画を選ぶ
+
 if (!supported()) {
   $('unsupported').hidden = false;
   $('drop').classList.add('disabled');
@@ -85,32 +110,23 @@ async function startWith(file) {
   if (!file || state.busy) return;
   if (!supported()) return toast('このブラウザでは使えません。');
   resetAll();
-  state.busy = true;
-  hiddenWhileBusy = false;
-  show('busy');
-  setBusy('読み込み中', 0, `${file.name}（${fmtSize(file.size)}）`);
-  await keepAwake(true);
-  try {
-    state.file = file;
-    state.movie = await openMovie(file);
-    const sub = `${state.movie.video.width}×${state.movie.video.height}・${fmtLen(state.movie.duration)}`;
-    const t0 = performance.now();
-    const r = await analyze(file, state.movie, (p) => setBusy('場面を探しています', p, sub));
-    console.log(`analyze: ${((performance.now() - t0) / 1000).toFixed(1)}s`);
-    state.segments = r.segments;
-    state.thumbs = r.thumbs;
-    state.sourceUrl = URL.createObjectURL(file);
-    state.keep = new Set(r.segments.map((s) => s.index));
-    renderList();
-    show('list');
-  } catch (e) {
-    resetAll();
-    show('pick');
-    toast(friendly(e));
-  } finally {
-    state.busy = false;
-    keepAwake(false);
-  }
+  await runBusy(
+    'analyze',
+    async () => {
+      setBusy('読み込み中', 0, `${file.name}（${fmtSize(file.size)}）`);
+      state.file = file;
+      state.movie = await openMovie(file);
+      const sub = `${state.movie.video.width}×${state.movie.video.height}・${fmtLen(state.movie.duration)}`;
+      const r = await analyze(file, state.movie, (p) => setBusy('場面を探しています', p, sub));
+      state.segments = r.segments;
+      state.thumbs = r.thumbs;
+      state.sourceUrl = URL.createObjectURL(file);
+      state.keep = new Set(r.segments.map((s) => s.index));
+      renderList();
+      show('list');
+    },
+    restart,
+  );
 }
 // 確認用（開発者ツールから動かせるように）
 window.startWith = startWith;
@@ -122,19 +138,20 @@ $('file').addEventListener('change', (e) => {
   startWith(f);
 });
 const drop = $('drop');
-['dragenter', 'dragover'].forEach((t) =>
+for (const t of ['dragenter', 'dragover']) {
   drop.addEventListener(t, (e) => {
     e.preventDefault();
     drop.classList.add('over');
-  }),
-);
-['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, () => drop.classList.remove('over')));
+  });
+}
+for (const t of ['dragleave', 'drop']) drop.addEventListener(t, () => drop.classList.remove('over'));
 drop.addEventListener('drop', (e) => {
   e.preventDefault();
   startWith(e.dataTransfer.files[0]);
 });
 
-// ---- 2. 場面の一覧 ----
+// ================================================================ 2. 場面の一覧
+
 function renderList() {
   const ol = $('scenes');
   ol.textContent = '';
@@ -168,6 +185,7 @@ function renderList() {
   syncChecks();
 }
 
+/** state.keep を画面（チェック・薄く表示・合計）に反映する */
 function syncChecks() {
   const { segments, keep } = state;
   for (const li of $('scenes').children) {
@@ -180,10 +198,13 @@ function syncChecks() {
   $('summary').innerHTML = `残す <b>${kept.length}</b> / ${segments.length} 場面・${fmtLen(sec)}`;
   $('render').disabled = kept.length === 0;
 }
-
-function toggle(index) {
-  if (state.keep.has(index)) state.keep.delete(index);
-  else state.keep.add(index);
+function setKeep(index, on) {
+  if (on) state.keep.add(index);
+  else state.keep.delete(index);
+  syncChecks();
+}
+function setAll(on) {
+  state.keep = new Set(on ? state.segments.map((s) => s.index) : []);
   syncChecks();
 }
 
@@ -192,27 +213,19 @@ $('scenes').addEventListener('click', (e) => {
   if (!li) return;
   const index = Number(li.dataset.index);
   if (e.target.closest('.thumb')) return openPreview(index);
-  if (e.target.matches('input')) {
-    e.target.checked ? state.keep.add(index) : state.keep.delete(index);
-    return syncChecks();
-  }
-  toggle(index);
+  if (e.target.matches('input')) return setKeep(index, e.target.checked);
+  setKeep(index, !state.keep.has(index));
 });
 $('scenes').addEventListener('keydown', (e) => {
   const li = e.target.closest('.scene');
   if (li && e.target === li && (e.key === ' ' || e.key === 'Enter')) {
     e.preventDefault();
-    toggle(Number(li.dataset.index));
+    const index = Number(li.dataset.index);
+    setKeep(index, !state.keep.has(index));
   }
 });
-$('all-on').onclick = () => {
-  state.keep = new Set(state.segments.map((s) => s.index));
-  syncChecks();
-};
-$('all-off').onclick = () => {
-  state.keep.clear();
-  syncChecks();
-};
+$('all-on').onclick = () => setAll(true);
+$('all-off').onclick = () => setAll(false);
 
 // ---- 場面の再生（端末の中のファイルを直接再生するので、通信はしない） ----
 const pv = $('preview-video');
@@ -231,6 +244,7 @@ function openPreview(index) {
   else pv.addEventListener('loadedmetadata', go, { once: true });
   $('preview').showModal();
 }
+// 場面の終わりで止める。コマごとに知らせてくれるブラウザではそれで、ほかは timeupdate で見張る
 function stopAtEnd() {
   pv.pause();
   pv.currentTime = pvEnd - frameSec() / 2;
@@ -259,30 +273,24 @@ $('preview').addEventListener('close', () => {
   if (!$('preview').open) pv.pause();
 });
 
-// ---- 3. 出力 ----
-$('render').onclick = async () => {
+// ================================================================ 3. 出力
+
+$('render').onclick = () => {
   if (state.busy) return;
-  state.busy = true;
-  hiddenWhileBusy = false;
   clearOutput();
-  show('busy');
-  const n = state.keep.size;
-  setBusy('動画を作っています', 0, `${n} 場面をつないでいます`);
-  await keepAwake(true);
-  try {
-    const t0 = performance.now();
-    const r = await render(state.file, state.movie, state.segments, [...state.keep], (p) => setBusy('動画を作っています', p, `${n} 場面をつないでいます`));
-    console.log(`render: ${((performance.now() - t0) / 1000).toFixed(1)}s`);
-    const base = state.file.name.replace(/\.[^.]+$/, '');
-    state.output = { ...r, url: URL.createObjectURL(r.blob), name: `${base}_cut.mp4` };
-    showDone();
-  } catch (e) {
-    show('list');
-    toast(friendly(e));
-  } finally {
-    state.busy = false;
-    keepAwake(false);
-  }
+  const sub = `${state.keep.size} 場面をつないでいます`;
+  const progress = (p) => setBusy('動画を作っています', p, sub);
+  runBusy(
+    'render',
+    async () => {
+      progress(0);
+      const r = await render(state.file, state.movie, state.segments, [...state.keep], progress);
+      const base = state.file.name.replace(/\.[^.]+$/, '');
+      state.output = { ...r, url: URL.createObjectURL(r.blob), name: `${base}_cut.mp4` };
+      showDone();
+    },
+    () => show('list'),
+  );
 };
 
 function canShareFile(file) {
@@ -299,6 +307,7 @@ function showDone() {
   $('done-video').src = o.url;
   $('download').href = o.url;
   $('download').setAttribute('download', o.name);
+  // 「写真に保存」は共有シートから。共有できない（PC など）ときはダウンロードを主ボタンにする
   const shareFile = new File([o.blob], o.name, { type: 'video/mp4' });
   const canShare = canShareFile(shareFile);
   $('share').hidden = !canShare;
@@ -318,6 +327,8 @@ $('back-to-list').onclick = () => {
   show('list');
 };
 
+// ================================================================ 片付け
+
 function clearOutput() {
   if (state.output) URL.revokeObjectURL(state.output.url);
   state.output = null;
@@ -336,5 +347,4 @@ function restart() {
   resetAll();
   show('pick');
 }
-$('restart').onclick = restart;
-$('restart2').onclick = restart;
+for (const id of ['restart', 'restart2']) $(id).onclick = restart;
