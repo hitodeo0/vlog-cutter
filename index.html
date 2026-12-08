@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f4f0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="2秒vlog の1日の動画から、いらない場面だけを外して詰めた動画を作り直すツール。動画はブラウザの中だけで処理します。">
+  <title>2秒vlog カッター</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="appbar">
+    <h1>2秒vlog カッター</h1>
+  </header>
+
+  <!-- 1. 動画を選ぶ -->
+  <main id="view-pick" class="view">
+    <div class="unsupported" id="unsupported" hidden>
+      このブラウザでは使えません。iPhone は iOS 16.4 以降、PC は Chrome / Edge の新しい版でお使いください。
+    </div>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="video/*,.mov,.mp4" hidden>
+      <span class="drop-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="40" height="40"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h7A2.5 2.5 0 0 1 16 6.5v1.3l3.3-2a1.1 1.1 0 0 1 1.7.9v10.6a1.1 1.1 0 0 1-1.7.9l-3.3-2v1.3a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 4 17.5z" fill="currentColor"/></svg>
+      </span>
+      <span class="drop-title">動画を選ぶ</span>
+      <span class="drop-sub">2秒vlog の1日の動画<span class="pc-only">（ここにドラッグ＆ドロップでも）</span></span>
+    </label>
+    <ul class="notices">
+      <li><b>動画はこの端末の中だけで処理し、どこにも送りません。</b>読み込みや出力で通信量はかかりません。</li>
+      <li>処理中は画面を消したり、ほかのアプリに切り替えたりしないでください（止まることがあります）。</li>
+    </ul>
+  </main>
+
+  <!-- 2. 処理中 -->
+  <main id="view-busy" class="view" hidden>
+    <div class="busy">
+      <p class="busy-title" id="busy-title">読み込み中</p>
+      <div class="bar"><div class="bar-fill" id="busy-bar"></div></div>
+      <p class="busy-sub" id="busy-sub"></p>
+    </div>
+  </main>
+
+  <!-- 3. 場面を選ぶ -->
+  <main id="view-list" class="view" hidden>
+    <div class="toolbar">
+      <div class="summary" id="summary"></div>
+      <div class="toolbar-buttons">
+        <button type="button" class="btn small" id="all-on">全部オン</button>
+        <button type="button" class="btn small" id="all-off">全部オフ</button>
+      </div>
+    </div>
+    <p class="hint">外したい場面のチェックを外してください。サムネを押すとその場面を再生します。</p>
+    <ol class="scenes" id="scenes"></ol>
+    <div class="actionbar">
+      <button type="button" class="btn ghost" id="restart">別の動画</button>
+      <button type="button" class="btn primary" id="render">出力</button>
+    </div>
+  </main>
+
+  <!-- 4. できあがり -->
+  <main id="view-done" class="view" hidden>
+    <div class="done">
+      <p class="done-title">できました</p>
+      <p class="done-sub" id="done-sub"></p>
+      <video id="done-video" controls playsinline preload="metadata"></video>
+      <button type="button" class="btn primary wide" id="share" hidden>写真に保存・共有</button>
+      <a class="btn wide" id="download" download>ダウンロード</a>
+      <p class="note" id="save-note">「写真に保存・共有」から「ビデオを保存」を選ぶと写真に入ります。ダウンロードした場合は「ファイル」アプリに入ります。</p>
+      <div class="done-buttons">
+        <button type="button" class="btn" id="back-to-list">選び直す</button>
+        <button type="button" class="btn ghost" id="restart2">別の動画</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- 場面の再生 -->
+  <dialog id="preview">
+    <video id="preview-video" playsinline preload="metadata"></video>
+    <div class="preview-bar">
+      <span id="preview-label"></span>
+      <button type="button" class="btn small" id="preview-close">閉じる</button>
+    </div>
+  </dialog>
+
+  <footer class="footer">
+    非公式のツールです。アプリの提供元とは関係ありません。
+  </footer>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
